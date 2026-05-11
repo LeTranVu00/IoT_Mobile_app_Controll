@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "769009806171",
+    "project_id": "smarthome-d04d6",
+    "storage_bucket": "smarthome-d04d6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:769009806171:android:91be84af1d9014d5e5087e",
+        "android_client_info": {
+          "package_name": "com.example.smarthome"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBXEgh44K8PPWWJxMv9wY2pjFHuQBrdxg8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
