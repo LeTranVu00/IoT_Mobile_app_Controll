@@ -107,30 +107,14 @@ class _ManageUsersPageState extends State<ManageUsersPage>
         const Text('Thêm thành viên mới',
             style: TextStyle(color: AppTheme.accent, fontWeight: FontWeight.bold, fontSize: 16)),
         const SizedBox(height: 12),
+        // Hàng 1: Email + Button
         Row(children: [
           Expanded(
-            flex: 4,
             child: TextField(
               controller: _emailController,
               style: const TextStyle(color: Colors.white, fontSize: 13),
               decoration: InputDecoration(
                 hintText: 'Nhập email...',
-                hintStyle: const TextStyle(color: Colors.white38),
-                filled: true, fillColor: AppTheme.surface,
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            flex: 1,
-            child: TextField(
-              controller: _nameController,
-              style: const TextStyle(color: Colors.white, fontSize: 13),
-              decoration: InputDecoration(
-                hintText: 'Quan hệ',
                 hintStyle: const TextStyle(color: Colors.white38),
                 filled: true, fillColor: AppTheme.surface,
                 border: OutlineInputBorder(
@@ -150,6 +134,20 @@ class _ManageUsersPageState extends State<ManageUsersPage>
             child: const Icon(Icons.person_add_rounded, color: Colors.white),
           ),
         ]),
+        const SizedBox(height: 10),
+        // Hàng 2: Quan hệ
+        TextField(
+          controller: _nameController,
+          style: const TextStyle(color: Colors.white, fontSize: 13),
+          decoration: InputDecoration(
+            hintText: 'Quan hệ (cha, mẹ, con, vợ/chồng...)',
+            hintStyle: const TextStyle(color: Colors.white38),
+            filled: true, fillColor: AppTheme.surface,
+            border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          ),
+        ),
         const SizedBox(height: 28),
         const Text('Danh sách có quyền truy cập',
             style: TextStyle(color: AppTheme.accent, fontWeight: FontWeight.bold, fontSize: 16)),

@@ -32,6 +32,9 @@ class _SmartHomePageState extends State<SmartHomePage> with TickerProviderStateM
   bool _outdoorManualMode = false; // false = tự động (LDR), true = thủ công
   bool _outdoorManualOn = false;   // trạng thái bật/tắt thủ công
 
+  // --- Cổng: chế độ tự động HC-SR04 ---
+  bool _gateAutoDetectEnabled = true; // true = auto, false = manual only
+
   // --- Đèn phòng khách: cấu hình giờ ban đêm cho PIR ---
   bool _livingroomNightModeEnabled = false;
   TimeOfDay _livingroomNightStart = const TimeOfDay(hour: 20, minute: 0);
@@ -126,6 +129,9 @@ class _SmartHomePageState extends State<SmartHomePage> with TickerProviderStateM
         _outdoorManualMode = data['outdoorManualMode'] as bool? ?? false;
         _outdoorManualOn   = data['outdoorManualOn']   as bool? ?? false;
 
+        // Cổng
+        _gateAutoDetectEnabled = data['gateAutoDetectEnabled'] as bool? ?? true;
+
         // Chế độ ban đêm phòng khách
         _livingroomNightModeEnabled = data['livingroomNightModeEnabled'] as bool? ?? false;
         final nightStartStr = data['livingroomNightStart'] as String?;
@@ -185,6 +191,9 @@ class _SmartHomePageState extends State<SmartHomePage> with TickerProviderStateM
         // Đèn ngoài trời
         'outdoorManualMode': _outdoorManualMode,
         'outdoorManualOn':   _outdoorManualOn,
+
+        // Cổng
+        'gateAutoDetectEnabled': _gateAutoDetectEnabled,
 
         // Chế độ ban đêm phòng khách
         'livingroomNightModeEnabled': _livingroomNightModeEnabled,
@@ -293,11 +302,9 @@ class _SmartHomePageState extends State<SmartHomePage> with TickerProviderStateM
             }
             if (!motionDetected) { _motionController.stop(); _motionController.reset(); }
             _prevMotion = motionDetected;
-            // Kiểm tra chế độ ban đêm: nếu phát hiện người mà ngoài giờ → tắt đèn
-            if (motionDetected && _livingroomNightModeEnabled && !_isInNightMode()) {
-              publishMessage('smarthome/livingroom/light1', 'OFF');
-              deviceStates['smarthome/livingroom/light1'] = false;
-            }
+            // Lưu ý: PIR được xử lý bởi ESP32 - phát hiện chuyển động → bật đèn + tự động tắt sau 10 giây
+            // App chỉ hiển thị trạng thái, không cần can thiệp logic PIR
+            // Night mode để dành cho tương lai nếu cần thêm logic phức tạp hơn
           }
           else if (topic == 'smarthome/kitchen/gas') gasValue = double.tryParse(payload) ?? 0;
           else if (topic == 'smarthome/kitchen/gas/alert') {
@@ -312,6 +319,7 @@ class _SmartHomePageState extends State<SmartHomePage> with TickerProviderStateM
           else if (topic == 'smarthome/outdoor/distance') distance = double.tryParse(payload) ?? 0;
           else if (topic == 'smarthome/kitchen/buzzer/status') buzzerMuted = payload == 'MUTED';
           else if (topic == 'smarthome/outdoor/gate/status') gateOpen = payload == 'OPEN';
+          else if (topic == 'smarthome/outdoor/gate/auto/status') _gateAutoDetectEnabled = payload == 'ENABLED';
           else if (topic == 'smarthome/outdoor/light1/control') {
             // Nhận lệnh điều khiển thủ công đèn ngoài trời từ MQTT
             if (payload == 'AUTO') {
@@ -351,7 +359,7 @@ class _SmartHomePageState extends State<SmartHomePage> with TickerProviderStateM
 
   /// Kiểm tra giờ hiện tại có nằm trong khung giờ ban đêm không.
   /// Hỗ trợ trường hợp qua đêm (vd: 20:00 → 06:00 hôm sau).
-  bool _isInNightMode() {
+  bool isInNightMode() {
     final now = TimeOfDay.now();
     final nowMin = now.hour * 60 + now.minute;
     final startMin = _livingroomNightStart.hour * 60 + _livingroomNightStart.minute;
@@ -959,6 +967,7 @@ class _SmartHomePageState extends State<SmartHomePage> with TickerProviderStateM
       _sectionLabel('🌳  Ngoài trời'),
       _outdoorLightCard(),
       _gateControlCard(),
+      _gateAutoDetectCard(),
     ]);
   }
 
@@ -1202,7 +1211,7 @@ class _SmartHomePageState extends State<SmartHomePage> with TickerProviderStateM
           ]),
           const SizedBox(height: 8),
           Text(
-            '💡 Cảm biến PIR chỉ tự bật đèn phòng khách trong khung giờ này. Ngoài giờ, đèn sẽ không tự sáng khi có người đi qua.',
+            '💡 Cảm biến PIR từ ESP32 luôn phát hiện chuyển động → bật đèn (tự động tắt sau 10 giây). Cài đặt này dùng để ghi log và tương lai có thể mở rộng chức năng.',
             style: TextStyle(fontSize: 11, color: textS, height: 1.5),
           ),
         ],
@@ -1216,6 +1225,96 @@ class _SmartHomePageState extends State<SmartHomePage> with TickerProviderStateM
       isDarkMode: isDarkMode,
       onOpen:  () { setState(() => gateOpen = true);  publishMessage('smarthome/outdoor/gate', 'OPEN');  _logActivity('Mở cổng', device: 'Cổng', value: 'Mở'); },
       onClose: () { setState(() => gateOpen = false); publishMessage('smarthome/outdoor/gate', 'CLOSE'); _logActivity('Đóng cổng', device: 'Cổng', value: 'Đóng'); },
+    );
+  }
+
+  Widget _gateAutoDetectCard() {
+    const color = Color(0xFFEC4899);
+    final bg = _gateAutoDetectEnabled ? color.withOpacity(0.1) : (isDarkMode ? AppTheme.surface : Colors.white);
+    final border = _gateAutoDetectEnabled ? color.withOpacity(0.4) : (isDarkMode ? AppTheme.cardBorder : const Color(0xFFDDE3EE));
+    final iconBg = isDarkMode ? AppTheme.surfaceLight : const Color(0xFFEEF2F8);
+    final textP = isDarkMode ? AppTheme.textPrimary : const Color(0xFF1A2535);
+    final textS = isDarkMode ? AppTheme.textSecondary : const Color(0xFF6B7FA8);
+    final chipBg = isDarkMode ? AppTheme.surfaceLight : const Color(0xFFEEF2F8);
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 300),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(18), border: Border.all(color: border, width: 1.5)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 300),
+            width: 46, height: 46,
+            decoration: BoxDecoration(color: _gateAutoDetectEnabled ? color : iconBg, borderRadius: BorderRadius.circular(14)),
+            child: Icon(Icons.sensors_rounded, color: _gateAutoDetectEnabled ? Colors.white : textS, size: 24)),
+          const SizedBox(width: 14),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Phát hiện tự động', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: textP)),
+            Text(
+              _gateAutoDetectEnabled ? '📡 Cảm biến HC-SR04 hoạt động' : '🔐 Chế độ thủ công',
+              style: TextStyle(fontSize: 11, color: textS),
+            ),
+          ])),
+          Container(width: 8, height: 8, decoration: BoxDecoration(shape: BoxShape.circle, color: _gateAutoDetectEnabled ? const Color(0xFF4ADE80) : textS.withOpacity(0.3))),
+          const SizedBox(width: 6),
+          Text(_gateAutoDetectEnabled ? 'Bật' : 'Tắt', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _gateAutoDetectEnabled ? const Color(0xFF4ADE80) : textS)),
+        ]),
+        const SizedBox(height: 12),
+        // Nút bật/tắt phát hiện tự động
+        Row(children: [
+          Expanded(child: GestureDetector(
+            onTap: () {
+              setState(() => _gateAutoDetectEnabled = true);
+              publishMessage('smarthome/outdoor/gate/auto', 'ON');
+              _logActivity('Phát hiện cổng tự động', device: 'Cổng', value: 'Bật');
+              _saveSettings();
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                content: Text('📡 Phát hiện tự động: BẬT - Cảm biến sẽ tự mở cổng'),
+                backgroundColor: Color(0xFFEC4899), duration: Duration(seconds: 2)));
+            },
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 250), height: 38,
+              decoration: BoxDecoration(
+                gradient: _gateAutoDetectEnabled ? AppTheme.accentGradient : null,
+                color: _gateAutoDetectEnabled ? null : chipBg,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: _gateAutoDetectEnabled ? Colors.transparent : (isDarkMode ? AppTheme.cardBorder : const Color(0xFFDDE3EE)))),
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Icon(Icons.sensors_rounded, size: 16, color: _gateAutoDetectEnabled ? Colors.white : textS),
+                const SizedBox(width: 5),
+                Text('Tự động', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: _gateAutoDetectEnabled ? Colors.white : textS)),
+              ]),
+            ),
+          )),
+          const SizedBox(width: 8),
+          Expanded(child: GestureDetector(
+            onTap: () {
+              setState(() => _gateAutoDetectEnabled = false);
+              publishMessage('smarthome/outdoor/gate/auto', 'OFF');
+              _logActivity('Phát hiện cổng tự động', device: 'Cổng', value: 'Tắt');
+              _saveSettings();
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                content: Text('🔐 Phát hiện tự động: TẮT - Chỉ điều khiển thủ công'),
+                backgroundColor: Color(0xFFEC4899), duration: Duration(seconds: 2)));
+            },
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 250), height: 38,
+              decoration: BoxDecoration(
+                color: !_gateAutoDetectEnabled ? chipBg : null,
+                gradient: !_gateAutoDetectEnabled ? AppTheme.accentGradient : null,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: !_gateAutoDetectEnabled ? Colors.transparent : (isDarkMode ? AppTheme.cardBorder : const Color(0xFFDDE3EE)))),
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Icon(Icons.lock_rounded, size: 16, color: !_gateAutoDetectEnabled ? Colors.white : textS),
+                const SizedBox(width: 5),
+                Text('Thủ công', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: !_gateAutoDetectEnabled ? Colors.white : textS)),
+              ]),
+            ),
+          )),
+        ]),
+      ]),
     );
   }
 
